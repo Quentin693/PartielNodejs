@@ -1,0 +1,261 @@
+================================================================
+PARTIEL VUE.JS — PARTIE 1. THÉORIE
+EEMI 2025-2026
+================================================================
+
+------------------------------------------------------------------------
+Q1. Vue 3, Vite et structure de projet (2 pts)
+------------------------------------------------------------------------
+
+RÔLE DE VITE
+Vite est un outil de build et de développement ultra-rapide pour les
+projets front-end modernes. Dans un projet Vue, il remplace les anciens
+bundlers comme webpack. Il offre :
+  - Un serveur de développement instantané grâce aux modules ES natifs
+    (pas de bundling au démarrage, les fichiers sont servis à la demande)
+  - Un rechargement à chaud (HMR) quasi instantané lors des modifications
+  - Un build de production optimisé via Rollup
+
+RÔLE DES FICHIERS ET DOSSIERS
+
+main.js
+  Point d'entrée de l'application. C'est ici que Vue est instancié et
+  monté dans le DOM. On y configure aussi les plugins globaux (Router,
+  Pinia, etc.).
+  Exemple :
+    import { createApp } from 'vue'
+    import App from './App.vue'
+    import router from './router'
+    const app = createApp(App)
+    app.use(router)
+    app.mount('#app')
+
+App.vue
+  Composant racine de l'application. Il contient la structure générale
+  de la page (Navbar, <RouterView />, Footer). Tous les autres composants
+  sont des enfants de App.vue.
+
+Dossier components/
+  Contient les composants réutilisables et génériques qui peuvent être
+  utilisés dans plusieurs pages : Navbar, EventCard, FilterBar, BaseButton,
+  etc. Ils ne sont pas directement associés à une route.
+
+Dossier views/
+  Contient les composants de page, chacun correspondant à une route
+  définie dans Vue Router : HomeView.vue, EventDetailView.vue,
+  CreateEventView.vue. Ils orchestrent les composants de components/.
+
+
+------------------------------------------------------------------------
+Q2. Directives Vue essentielles (2 pts)
+------------------------------------------------------------------------
+
+v-bind (:)
+  Lie dynamiquement un attribut HTML à une valeur JavaScript.
+  Sans v-bind, les attributs sont statiques.
+  Exemple :
+    <img :src="event.imageUrl" :alt="event.title" />
+    <a :href="'/events/' + event.id">Voir l'event</a>
+
+v-model
+  Crée une liaison bidirectionnelle entre un champ de formulaire et
+  une variable réactive. La variable est mise à jour dès que l'input
+  change, et inversement.
+  Exemple :
+    <input v-model="searchQuery" placeholder="Rechercher..." />
+    <select v-model="selectedCategory">
+      <option value="atelier">Atelier</option>
+      <option value="conference">Conférence</option>
+    </select>
+
+v-if / v-else
+  Affiche ou masque un élément du DOM selon une condition booléenne.
+  Si la condition est false, l'élément n'est pas rendu du tout.
+  Exemple :
+    <p v-if="events.length === 0">Aucun événement trouvé.</p>
+    <div v-else>{{ events.length }} événement(s) trouvé(s)</div>
+
+v-for
+  Itère sur un tableau ou un objet pour générer une liste d'éléments.
+  Toujours accompagné de :key pour optimiser le rendu.
+  Exemple :
+    <EventCard
+      v-for="event in events"
+      :key="event._id"
+      :event="event"
+    />
+
+@click (v-on:click)
+  Attache un gestionnaire d'événement click à un élément.
+  Exemple :
+    <button @click="submitForm">Créer l'événement</button>
+    <button @click="selectedCategory = null">Réinitialiser</button>
+
+
+------------------------------------------------------------------------
+Q3. Composition API et réactivité (2 pts)
+------------------------------------------------------------------------
+
+INTÉRÊT DE LA COMPOSITION API AVEC <script setup>
+
+La Composition API (Vue 3) remplace l'Options API (Vue 2) en permettant
+d'organiser la logique par fonctionnalité plutôt que par type (data,
+methods, computed...). Avantages :
+  - Code plus lisible et maintenable sur des composants complexes
+  - Logique facilement extractible dans des composables réutilisables
+  - Meilleur support TypeScript
+
+<script setup> est le sucre syntaxique de la Composition API : tout ce
+qui est déclaré est automatiquement exposé au template, sans return.
+
+DIFFÉRENCE ENTRE ref() ET computed()
+
+ref()
+  Crée une valeur réactive simple (primitive ou objet). Sa valeur est
+  accessible via .value en JavaScript, directement dans le template.
+  Elle est mutable : on peut la modifier directement.
+
+computed()
+  Crée une valeur dérivée et en cache le résultat. Elle se recalcule
+  automatiquement uniquement quand ses dépendances réactives changent.
+  Elle est en lecture seule par défaut.
+
+EXEMPLE CONCRET
+
+  <script setup>
+  import { ref, computed } from 'vue'
+
+  // ref : valeur mutable saisie par l'utilisateur
+  const searchQuery = ref('')
+  const events = ref([
+    { title: 'Atelier Vue.js', category: 'atelier' },
+    { title: 'Conférence IA', category: 'conference' },
+    { title: 'Cours Node.js', category: 'cours' },
+  ])
+
+  // computed : liste filtrée automatiquement recalculée
+  // quand searchQuery ou events changent
+  const filteredEvents = computed(() =>
+    events.value.filter(e =>
+      e.title.toLowerCase().includes(searchQuery.value.toLowerCase())
+    )
+  )
+  </script>
+
+  <template>
+    <input v-model="searchQuery" placeholder="Rechercher..." />
+    <p>{{ filteredEvents.length }} résultat(s)</p>
+    <div v-for="event in filteredEvents" :key="event.title">
+      {{ event.title }}
+    </div>
+  </template>
+
+
+------------------------------------------------------------------------
+Q4. Communication et organisation applicative (2 pts)
+------------------------------------------------------------------------
+
+COMMUNICATION ENTRE COMPOSANTS
+
+props (parent → enfant)
+  Le composant parent transmet des données en lecture seule à l'enfant
+  via des attributs. L'enfant les déclare avec defineProps().
+  Exemple :
+    // Parent (HomeView.vue)
+    <EventCard :event="event" :featured="true" />
+
+    // Enfant (EventCard.vue)
+    <script setup>
+    const props = defineProps({
+      event: { type: Object, required: true },
+      featured: { type: Boolean, default: false }
+    })
+    </script>
+
+emits (enfant → parent)
+  L'enfant signale un événement au parent via defineEmits() + emit().
+  Le parent écoute avec @nomEvenement.
+  Exemple :
+    // Enfant (FilterBar.vue)
+    <script setup>
+    const emit = defineEmits(['filter-change'])
+    const applyFilter = (category) => emit('filter-change', category)
+    </script>
+    <button @click="applyFilter('atelier')">Atelier</button>
+
+    // Parent (HomeView.vue)
+    <FilterBar @filter-change="selectedCategory = $event" />
+
+slots
+  Permettent au parent d'injecter du contenu HTML dans un composant
+  enfant à un emplacement défini. Utile pour les composants génériques
+  (BaseModal, BaseCard).
+  Exemple :
+    // BaseModal.vue
+    <div class="modal">
+      <slot /> <!-- le parent injecte du contenu ici -->
+    </div>
+
+    // Parent
+    <BaseModal>
+      <p>Voulez-vous supprimer cet événement ?</p>
+    </BaseModal>
+
+RÔLE DE VUE ROUTER
+
+Vue Router gère la navigation entre les pages d'une SPA (Single Page
+Application) sans rechargement du navigateur. Il associe des URLs à
+des composants de vue.
+
+  import { createRouter, createWebHistory } from 'vue-router'
+  const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+      { path: '/',            component: HomeView },
+      { path: '/events/:id',  component: EventDetailView },
+      { path: '/create',      component: CreateEventView },
+    ]
+  })
+
+  Dans App.vue : <RouterView /> affiche le composant de la route active.
+  <RouterLink to="/create"> permet la navigation sans rechargement.
+
+RÔLE DE PINIA
+
+Pinia est le gestionnaire d'état officiel de Vue 3. Il centralise les
+données partagées entre plusieurs composants qui ne sont pas en relation
+parent/enfant directe (ex : utilisateur connecté, liste d'événements,
+token JWT).
+
+  // stores/auth.store.js
+  import { defineStore } from 'pinia'
+  import { ref } from 'vue'
+
+  export const useAuthStore = defineStore('auth', () => {
+    const token = ref(localStorage.getItem('token') || null)
+    const user  = ref(null)
+
+    const login = (newToken) => {
+      token.value = newToken
+      localStorage.setItem('token', newToken)
+    }
+    const logout = () => {
+      token.value = null
+      localStorage.removeItem('token')
+    }
+
+    return { token, user, login, logout }
+  })
+
+  // Utilisation dans n'importe quel composant
+  const authStore = useAuthStore()
+  authStore.login(token)
+  if (authStore.token) { /* protéger une route */ }
+
+En résumé :
+  - props/emits → communication directe parent ↔ enfant
+  - slots       → injection de contenu dans un composant générique
+  - Vue Router  → navigation entre pages (URLs ↔ composants)
+  - Pinia       → état global partagé entre tous les composants
+
+================================================================

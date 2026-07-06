@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  VITE_USE_MOCK = "true"
+  VITE_API_URL  = "http://localhost:3000"
+
+[[redirects]]
+  from   = "/*"
+  to     = "/index.html"
+  status = 200

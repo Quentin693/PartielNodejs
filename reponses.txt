@@ -1,0 +1,105 @@
+01 : Expliquez pourquoi Node.js est adapté à la création d'APl web non bloquantes. Citez un exemple d'opération lente et montrez l'intérêt de async/await par rapport à un callback simple.
+
+Node.js repose sur un moteur single-threaded (un seul fil d'exécution) associé à une event loop (boucle d'événements). Contrairement aux serveurs traditionnels (Apache, PHP) qui allouent un thread par requête, Node.js gère toutes les requêtes dans un seul thread, sans jamais bloquer l'exécution en attendant une réponse lente.
+
+Quand une opération longue est déclenchée (lecture de fichier, requête BDD, appel API...), Node.js la délègue au système d'exploitation ou à un worker en arrière-plan, libère le thread principal, et continue de traiter d'autres requêtes. Quand la réponse arrive, le callback/promise correspondant est placé dans la queue et exécuté.
+
+C'est ce qu'on appelle l'I/O non bloquante.
+
+Exemple d'opération lente : une requête en base de données
+Une requête MongoDB peut prendre 50 à 200ms. Si Node.js devait attendre chaque réponse avant de traiter la suivante, il serait inutilisable à grande échelle.
+
+Comparaison : Callback vs async/await
+Avec un callback simple :
+
+app.get('/user/:id', (req, res) => {
+  User.findById(req.params.id, (err, user) => {
+    if (err) {
+      return res.status(500).json({ error: 'Erreur BDD' });
+    }
+    Order.find({ userId: user._id }, (err2, orders) => {
+      if (err2) {
+        return res.status(500).json({ error: 'Erreur commandes' });
+      }
+      res.json({ user, orders });
+    });
+  });
+});
+Ce pattern s'appelle le "callback hell" : les callbacks s'imbriquent les uns dans les autres, la gestion des erreurs est répétée à chaque niveau, le code devient difficile à lire et à maintenir.
+
+Avec async/await :
+
+
+app.get('/user/:id', async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    const orders = await Order.find({ userId: user._id });
+    res.json({ user, orders });
+  } catch (err) {
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+02 : Expliquez le rôle de express.json(). Quelle est la différence entre un middleware global et un middleware appliqué à une route précise? Donnez un exemple d'utilisation.
+
+express.json() est un middleware intégré à Express qui parse automatiquement le corps des requêtes HTTP dont le Content-Type est application/json. Sans lui, req.body est undefined.
+
+const express = require('express');
+const app = express();
+
+// Middleware global : s'applique à TOUTES les routes
+app.use(express.json());
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  next(); // passe au middleware ou handler suivant
+});
+
+// Middleware par route : s'applique UNIQUEMENT à POST /users
+const verifyAdmin = (req, res, next) => {
+  if (!req.headers['x-admin-token']) {
+    return res.status(403).json({ error: 'Accès refusé' });
+  }
+  next();
+};
+
+app.post('/users', verifyAdmin, (req, res) => {
+  res.json({ message: 'Utilisateur créé', data: req.body });
+});
+
+// Cette route n'est PAS protégée par verifyAdmin
+app.get('/users', (req, res) => {
+  res.json({ users: [] });
+});
+
+
+03 : Expliquez le lien entre Schema, Model et Document avec Mongoose. Quelle est la différence entre
+
+find, findByld() et save()?
+
+Mongoose fonctionne en trois couches :
+
+1. Schema — définit la structure des données (les champs, leurs types, leurs validations). C'est un simple plan, il ne touche pas encore la base de données.
+
+const userSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true },
+  age: { type: Number, min: 0 }
+});
+2. Model — compile le Schema et crée une classe liée à une collection MongoDB. C'est via le Model qu'on interagit avec la BDD.
+
+const User = mongoose.model('User', userSchema);
+// => crée/utilise la collection "users" dans MongoDB
+3. Document — c'est une instance du Model, représentant un enregistrement réel dans la collection.
+
+const alice = new User({ name: 'Alice', email: 'alice@mail.com', age: 25 });
+
+Différence entre find(), findById() et save()
+Méthode	          Appelée sur	                 Rôle	                            Retourne
+find()            Model          Récupère plusieurs documents selon un filtre   Tableau de Documents
+findById()        Model          Récupère un seul document par son _id         Un Document ou null
+save()       Document (instance) Insère ou met à jour le document dans la BDD Le Document sauvegardé
+
+
+04 : Décrivez les étapes d'un système register/login sécurisé avec borypt et JWT. Expliquez aussi le rôle d'un middleware d'authentification et la différence entre une réponse 401 et une réponse 403.
+
+Register = hash avec bcrypt + save. Login = compare bcrypt + signer JWT. Le middleware d'auth vérifie le token. 401 = non identifié, 403 = identifié mais sans les droits.
